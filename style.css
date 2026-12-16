@@ -80,6 +80,13 @@ kbd{padding:4px 6px;border-radius:6px;border:1px solid var(--line);font:500 12px
 .accent:hover,#retry:hover{background:#ffe9bb}
 #credits{top:auto;bottom:30px;line-height:1.55}
 #credits a{color:var(--sun)}
+.note{margin:0 0 12px;color:#cbd8df;line-height:1.5;font-size:12px}
+.note.warn{margin:12px 0 0;color:var(--sun)}
+#tiers{display:flex;flex-direction:column;gap:6px}
+#tiers button{width:100%;padding:10px 12px;border-radius:12px;justify-content:flex-start;text-align:left;gap:8px;border:1px solid var(--line)}
+#tiers small{margin-left:auto;font-size:11px;opacity:.72}
+#tiers button[aria-pressed=true]{color:var(--ink);background:var(--sun);border-color:transparent;font-weight:600}
+#tiers button[aria-pressed=true] small{opacity:.82}
 #loading{background:radial-gradient(ellipse at 50% 100%,#185876,#0b2130 74%);display:flex;align-items:center;justify-content:center;gap:16px;flex-direction:column;z-index:10}
 #loading .brand{font-size:60px}
 #loading img{width:62px}
