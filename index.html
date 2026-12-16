@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#112c3b">
+  <title>Mersin · Coastal Explorer</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg hidden xmlns="http://www.w3.org/2000/svg">
+    <symbol id="map" viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="waves" viewBox="0 0 24 24"><path d="M2 6q2.5 2 5 0t5 0 5 0 5 0M2 12q2.5 2 5 0t5 0 5 0 5 0M2 18q2.5 2 5 0t5 0 5 0 5 0"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2.5"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15.2h8"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/></symbol>
+    <symbol id="sunrise" viewBox="0 0 24 24"><path d="M2 18h20M5 21h14M6 15a6 6 0 1 1 12 0M2 14h1M5 8 3.5 6.5M19 8l1.5-1.5M21 14h1M12 6V1m-2.5 2.5L12 1l2.5 2.5"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/></symbol>
+    <symbol id="sunset" viewBox="0 0 24 24"><path d="M2 18h20M5 21h14M6 15a6 6 0 1 1 12 0M2 14h1M5 8 3.5 6.5M19 8l1.5-1.5M21 14h1M12 1v5M9.5 3.5 12 6l2.5-2.5"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14a9 9 0 1 1-11-11 9 9 0 0 0 11 11ZM18 2v6m-3-3h6"/></symbol>
+    <symbol id="return" viewBox="0 0 24 24"><path d="m8 4-6 6 6 6m-6-6h13a6 6 0 0 1 6 6v3"/></symbol>
+    <symbol id="castle" viewBox="0 0 24 24"><path d="M2 3v6l1 1v10h7v-4a2 2 0 1 1 4 0v4h7V10l1-1V3M5 3v3M8 3v5h8V3m3 0v3M2 6h6m8 0h6"/></symbol>
+  </svg>
+  <canvas id="world" tabindex="0" aria-label="Mersin 3D view. Drag to look around. Use WASD to fly, E to climb and Q to descend."></canvas>
+  <main id="hud" hidden>
+    <header>
+      <div class="brand"><img src="mark.svg" alt="">Mersin</div>
+      <button class="glass" aria-controls="places" aria-expanded="false"><svg><use href="#map"/></svg>Places<svg class="small"><use href="#chevron"/></svg></button>
+      <button id="back" class="glass" hidden><svg><use href="#return"/></svg>Back to city</button>
+      <div class="tools glass">
+        <button aria-controls="sea" aria-expanded="false" aria-label="Sea state" title="Sea state"><svg><use href="#waves"/></svg><span>Sea state</span></button>
+        <button aria-controls="guide" aria-expanded="false" aria-label="Controls" title="Controls"><svg><use href="#keys"/></svg><span>Controls</span></button>
+        <button id="screen" aria-label="Enter fullscreen" title="Enter fullscreen"><svg><use href="#expand"/></svg></button>
+      </div>
+    </header>
+    <section id="places" class="panel" hidden>
+      <h2>Explore Mersin</h2>
+      <div id="destinations"></div>
+      <div id="island"></div>
+    </section>
+    <section id="sea" class="panel" hidden>
+      <h2>Sea state</h2>
+      <div class="row"><label for="swell">Wave strength</label><output for="swell" id="level">Rolling</output></div>
+      <input type="range" id="swell" min="25" max="165" value="100" step="5">
+      <div class="row ends"><button data-level="25">Calm</button><button data-level="100">Rolling</button><button data-level="165">High waves</button></div>
+      <button class="accent" id="waterline"><svg><use href="#waves"/></svg>Go to water level</button>
+    </section>
+    <section id="guide" class="panel" hidden>
+      <h2>Controls</h2>
+      <div class="row">Look around <span>Drag</span></div>
+      <div class="row">Move <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span></div>
+      <div class="row">Climb / descend <span><kbd>E</kbd> <kbd>Q</kbd></span></div>
+      <div class="row">Fly faster <kbd>Shift</kbd></div>
+      <div class="row">Forward / back <span>Scroll or pinch</span></div>
+      <div class="row">Show / hide controls <kbd>H</kbd></div>
+      <div class="row">Reset view <kbd>R</kbd></div>
+      <p class="touch">Drag the left stick to fly. Use + and − to change height.</p>
+      <button id="reset" class="accent"><svg><use href="#return"/></svg>Reset view</button>
+    </section>
+    <div id="location">
+      <div class="district"><svg><use href="#pin"/></svg><span id="district" lang="tr"></span></div>
+      <h1 id="title" aria-live="polite"></h1>
+    </div>
+    <nav id="daylight" class="glass" aria-label="Time of day">
+      <button aria-pressed="false"><svg><use href="#sunrise"/></svg>Morning</button>
+      <button aria-pressed="true"><svg><use href="#sun"/></svg>Afternoon</button>
+      <button aria-pressed="false"><svg><use href="#sunset"/></svg>Evening</button>
+      <button aria-pressed="false"><svg><use href="#moon"/></svg>Night</button>
+    </nav>
+    <div id="instruments">
+      <button id="compass" class="glass" aria-label="Face north" title="Face north">
+        <svg viewBox="-36 -36 72 72"><g id="dial">
+          <circle r="30" stroke-dasharray="1 4.236" stroke-width="3" opacity=".65"/>
+          <path d="M0 -29v4M0 29v-4M-29 0h4M29 0h-4"/>
+          <path fill="#ff856a" stroke="none" d="M0 -15 5 4 0 1-5 4Z"/>
+          <path fill="white" stroke="none" d="M0 15 5 4 0 1-5 4Z"/>
+          <text x="0" y="-18" text-anchor="middle" fill="white" stroke="none">N</text>
+        </g></svg>
+      </button>
+      <span id="altitude"></span>
+    </div>
+    <div id="stick" class="glass touch"><i></i></div>
+    <div class="touch glass" id="lift"><button aria-label="Climb">+</button><button aria-label="Descend">−</button></div>
+    <section id="credits" class="panel" hidden>
+      <h2>Map &amp; imagery</h2>
+      <p>Map data © OpenStreetMap contributors (ODbL) with additional building footprints © Microsoft.</p>
+      <p>Contains modified Copernicus Sentinel data (2024), Copernicus DEM and European Commission GHSL data. Materials and skies by Poly Haven.</p>
+      <p>This is an artistic reconstruction. Some heights, façades and streets are estimated.</p>
+      <a href="README.txt" target="_blank">Data sources</a> · <a href="COP-DEM-notice.txt" target="_blank">DEM notice</a>
+    </section>
+  </main>
+  <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><button aria-controls="credits" aria-expanded="false">Credits</button></footer>
+  <div id="loading" role="status">
+    <div class="brand"><img src="mark.svg" alt="">Mersin</div>
+    <div id="progress"></div><span id="status">Loading the coast…</span>
+    <button id="retry" hidden>Reload</button>
+  </div>
+  <script type="module" src="interface.mjs"></script>
+</body>
+</html>
