@@ -9,7 +9,8 @@ struct Camera {
     void update(float dt, const World &region);
     void place(int index, float t);
 };
-void setup();
+void setup(int qualityTier, bool deferTextures);
+void loadTexture(int slot);
 void upload(World &region);
 void draw(World &region, const Camera &camera, int w, int h, float dt);
 void setDay(int index);

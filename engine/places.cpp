@@ -4,10 +4,12 @@ constexpr Color cream = 0xf4eee0, gold = 0xd4a34e;
 void arch(Mesh &m, vec3 p, float r, float h, float w, Color c, bool window = false) {
     for (float s : {-1.f, 1.f})
         m.box(p + vec3(s * (r + w * .5f), h * .5f, 0), {w, h, 1.34f * w}, c, Plaster);
-    for (int j = 0; j < 18; j++) {
-        float a = PI * (j + .5f) / 18;
+    int segs = m.compact ? 8 : 18;
+    for (int j = 0; j < segs; j++) {
+        float a = PI * (j + .5f) / segs;
         m.at(tr(p + vec3(0, h, 0)) * rot(a, {0, 0, 1}), [&] {
-            m.box({r + w * .5f, 0, 0}, {w, (r + w) * PI / 18, w * 1.34f}, tint(c, rnd(.90, 1.04)), Plaster);
+            m.box({r + w * .5f, 0, 0}, {w, (r + w) * PI / segs, w * 1.34f}, tint(c, rnd(.90, 1.04)),
+                  Plaster);
         });
     }
     if (window) {
@@ -38,7 +40,7 @@ void World::tower() {
                         float x = (i - (n - 1) * .5f) * (j % 2 ? 2.09f : 2.065f);
                         auto c = tint(band ? 0x292825 : 0x374956, rnd(.63, 1.31));
                         box({x, y, depth + .043f}, {1.09, height, .112}, c, Glass);
-                        {
+                        if (!compact) {
                             box({x, y - height / 2, depth + .133f}, {1.22, .12, .29}, 0xded9cf);
                             box({x - .58f, y, depth + .073f}, {.114, height, .18}, 0xccc6b8);
                         }
@@ -92,10 +94,11 @@ void World::mosque() {
             for (int i = 0; i < 28; i++)
                 at(pose(p, i * TAU / 28), [&] {
                     box({0, -r * .125f, r * 1.02f}, {r * .079, r * .14, r * .024}, 0x233439, Glass);
-                    for (int j = 0; j < 9; j++) {
-                        auto pt = [&](float a) { return vec3(0, sinf(a) * r * .88f, cosf(a) * r); };
-                        rod(pt(PI * j / 18), pt(PI * (j + 1) / 18), r * .0075f, 0xb6b5ae, Metal, 5);
-                    }
+                    if (!compact)
+                        for (int j = 0; j < 9; j++) {
+                            auto pt = [&](float a) { return vec3(0, sinf(a) * r * .88f, cosf(a) * r); };
+                            rod(pt(PI * j / 18), pt(PI * (j + 1) / 18), r * .0075f, 0xb6b5ae, Metal, 5);
+                        }
                 });
         }
         tube(p + vec3(0, r, 0), r * .023f, r * .34f, gold, Metal, 8, r * .004f);
@@ -130,9 +133,10 @@ void World::mosque() {
                         tube({0, h - 1, 0}, 1.24, 2.32, cream, Brick, 20, 2.26);
                         tube({0, h + .24f, 0}, 2.31, .32, 0xcab899, Plaster, 24);
                         tube({0, h + 1.48f, 0}, 2.26, .18, cream, Plaster, 24);
-                        for (int j = 0; j < 32; j++)
-                            tube({2.16f * cosf(j * TAU / 32), h + .88f, 2.16f * sinf(j * TAU / 32)}, .116,
-                                 1.12, cream, Flat, 5);
+                        int posts = compact ? 12 : 32;
+                        for (int j = 0; j < posts; j++)
+                            tube({2.16f * cosf(j * TAU / posts), h + .88f, 2.16f * sinf(j * TAU / posts)},
+                                 .116, 1.12, cream, Flat, compact ? 4 : 5);
                     }
                     tube({0, 71.7, 0}, 1.31, 13.5, 0x3b444a, Metal, 24, .05);
                     tube({0, 79.5, 0}, .107, 2.92, gold, Metal, 7, .025);
@@ -230,19 +234,25 @@ void World::ruins() {
                     for (int k = 0; k < 4 && tall; k++)
                         tube({0, 1.53f + k * 2.09f, 0}, .52f - k * .027f, .028, 0x918470, Limestone, 32);
                     if (tall) {
-                        for (int k = 0; k < 22; k++)
-                            at(rot(TAU * k / 22),
-                               [&] { rod({0, 6.02, .45}, {0, 9, .396}, .04, stone, Limestone, 6, .035); });
+                        int flutes = compact ? 10 : 22;
+                        for (int k = 0; k < flutes; k++)
+                            at(rot(TAU * k / flutes), [&] {
+                                rod({0, 6.02, .45}, {0, 9, .396}, .04, stone, Limestone, compact ? 4 : 6,
+                                    .035);
+                            });
                         tube({0, 9.1, 0}, .46, .28, stone, Limestone, 26, .49);
                         tube({0, 9.58, 0}, .46, .88, stone, Limestone, 24, .79);
-                        for (int k = 0; k < 16; k++)
-                            at(rot(k * TAU / 16), [&] {
+                        int leaves = compact ? 8 : 16;
+                        for (int k = 0; k < leaves; k++)
+                            at(rot(k * TAU / leaves), [&] {
                                 for (int level = 0; level < 2; level++)
                                     at(tr({0, 9.38f + level * .37f, .49f + level * .12f}) *
                                            rot(.46f, {1, 0, 0}),
                                        [&] {
                                            // Acanthus lobes fan out from a raised central rib.
                                            oval({}, {.108, .30, .113}, stone, Limestone, 8, .17);
+                                           if (compact)
+                                               return;
                                            rod({0, -.24, .10}, {0, .21, .11}, .036, stone, Limestone, 6,
                                                .018);
                                            for (float side : {-1.f, 1.f})
@@ -254,39 +264,43 @@ void World::ruins() {
                                        });
                             });
                         tube({0, 10.05, 0}, .78, .13, stone, Limestone, 20, .89);
+                        int volutes = compact ? 4 : 14;
                         for (int k = 0; k < 4; k++)
                             at(rot(k * PI / 2 + PI / 4), [&] {
                                 for (float side : {-1.f, 1.f}) {
                                     vec3 prev(.0, 9.69, .74);
-                                    for (int i = 0; i <= 14; i++) {
-                                        float a = i * .56f, r = .15f - i * .0095f;
+                                    for (int i = 0; i <= volutes; i++) {
+                                        float f = float(i) * (14.f / volutes);
+                                        float a = f * .56f, r = .15f - f * .0095f;
                                         vec3 q(side * (.18f - cosf(a) * r), 9.91f + sinf(a) * r, .78f);
-                                        rod(prev, q, .044, stone, Limestone, 7);
+                                        rod(prev, q, .044, stone, Limestone, compact ? 4 : 7);
                                         prev = q;
                                     }
                                 }
                                 oval({0, 10.09, .77}, {.28, .10, .23}, stone, Limestone, 9, .14);
                             });
                     }
-                    for (int i = 0; i < 9; i++)
+                    for (int i = 0; i < (compact ? 3 : 9); i++)
                         oval({rnd(-1.6, 1.6), .03, rnd(-2, 2)}, {.44, .2, .5}, stone, Limestone, 7, .32);
                 });
             }
-        for (int i = 0; i < 450; ++i) {
+        for (int i = 0; i < (compact ? 120 : 450); ++i) {
             float r = rnd(.11, .64);
             oval({rnd(7, 15) * (i % 2 ? 1 : -1), 1.05, rnd(-95, 65)}, {r, .39f * r, .73f * r},
                  tint(0xe6d5af, rnd(.75, 1.09)), Limestone, 7, .34);
         }
-        for (int i = 0; i < 13500; i++) {
+        int grassCount = compact ? 2500 : 13500;
+        int blades = compact ? 1 : 3;
+        for (int i = 0; i < grassCount; i++) {
             vec3 p = {rnd(5, 19) * (i % 2 ? 1 : -1), 1.02, rnd(-94, 53)};
             p.x += 1.85f * sinf(p.z * .28f);
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < blades; k++)
                 face(p, p + vec3(.036, 0, 0), p + vec3(rnd(-.15, .15), rnd(.18, .55), .06), p,
                      tint(0x908343, rnd(.46, 1.28)), Leaf);
         }
-        for (int k = 0; k < 64; k++)
+        for (int k = 0; k < (compact ? 28 : 64); k++)
             tree({rnd(16, 22) * (k % 2 ? 1 : -1), 1, rnd(-94, 45)}, rnd(3, 9), k < 28);
-        for (int k = 0; k < 56; k++)
+        for (int k = 0; k < (compact ? 24 : 56); k++)
             tree({-24 - rnd(0, 23), 1, rnd(-110, 26)}, rnd(4, 11), false);
     });
 }

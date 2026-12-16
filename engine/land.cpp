@@ -6,10 +6,12 @@ void Mesh::palm(vec3 p, float h, bool close) {
     float r = clamp(h * .026f, .17f, .36f);
     if (inTraffic(xz(vec3(model * vec4(p, 1))), .6f))
         return;
+    if (compact)
+        close = false;
     vec3 top = p + vec3(rnd(-.45, .45), h, rnd(-.4, .4));
     rod(p, top, r, 0xffdfb7, Bark, close ? 10 : 5, r * .69f);
-    oval(top - vec3(0, .35, 0), {r * 1.6f, .74, r * 1.6f}, 0x93653a, Bark, 8, .25);
-    int count = close ? 23 : 13, steps = close ? 9 : 4;
+    oval(top - vec3(0, .35, 0), {r * 1.6f, .74, r * 1.6f}, 0x93653a, Bark, compact ? 4 : 8, .25);
+    int count = compact ? 9 : close ? 23 : 13, steps = compact ? 3 : close ? 9 : 4;
     for (int i = 0; i < count; i++) {
         float a = i * 2.4f + rnd(-.3, .3), u = float(i) / count;
         vec3 d(cosf(a), 0, sinf(a)), right(-d.z, 0, d.x);
@@ -42,6 +44,26 @@ void Mesh::palm(vec3 p, float h, bool close) {
 void Mesh::tree(vec3 p, float h, bool detailed) {
     if (inTraffic(xz(vec3(model * vec4(p, 1))), .5f))
         return;
+    if (compact) {
+        vec3 trunk = p + vec3(0, h * .44f, 0);
+        rod(p, trunk, h * .026f, 0x68472e, Trunk, 4, h * .017f);
+        for (int j = 0; j < 5; j++) {
+            float a = j * 2.4f, r = h * rnd(.12, .31);
+            vec3 d(cosf(a), 0, sinf(a)), right(-d.z, 0, d.x);
+            vec3 tip = trunk + d * r + vec3(0, h * rnd(.13, .43), 0);
+            rod(trunk, tip, h * .014f, 0x68472e, Trunk, 4, h * .006f);
+            for (int k = 0; k < 2; ++k) {
+                vec3 up = vec3(0, 1, 0);
+                vec3 axis = k ? right : d;
+                vec3 center = tip + h * (k ? -.04f : .04f) * up;
+                vec3 x = axis * (.30f * h);
+                vec3 y = norm(up + cross(axis, up) * (k ? -.95f : .74f)) * (.24f * h);
+                face(center - x - y, center + x - y, center + x + y, center - x + y,
+                     tint(0xd6d098, rnd(.67, 1.12)), Branch, {1, 1});
+            }
+        }
+        return;
+    }
     if (!detailed) {
         // Crossed clusters preserve holes in the canopy at boulevard scale.
         vec3 trunk = p + vec3(0, h * .44f, 0);
@@ -132,15 +154,16 @@ void World::city() {
         auto sample = [&](int x, int z) {
             return float(data.terrain[clamp(x, 0, 320) + 321 * clamp(z, 0, 256)]);
         };
-        for (int z = 0; z <= 256; z++)
-            for (int x = 0; x <= 320; x++) {
+        int step = compact ? 2 : 1, cols = 320 / step + 1;
+        for (int z = 0; z <= 256; z += step)
+            for (int x = 0; x <= 320; x += step) {
                 float h = sample(x, z);
                 vec2 p(x * 128 - 20480, z * 128 - 24576);
                 vec3 n =
                     norm({sample(x - 1, z) - sample(x + 1, z), 256, sample(x, z - 1) - sample(x, z + 1)});
                 unsigned k = vertex(xyz(p, mix(-32.f, h - 12, smooth(36, 104, h))), n, p, 0xffffff, Ground);
                 if (x && z) {
-                    unsigned a = k - 321;
+                    unsigned a = k - cols;
                     idx.insert(idx.end(), {a - 1, a, k, k, k - 1, a - 1});
                 }
             }
@@ -150,6 +173,10 @@ void World::city() {
     for (auto &park : data.parks)
         slab(park, 1.018, 1.018, 0x758b41, Grass);
     flush();
+    if (compact && !sea.island) {
+        data.land = {};
+        data.parks = {};
+    }
 
     struct Block {
         Lot *lot;
@@ -165,6 +192,10 @@ void World::city() {
                 q += p;
             q /= float(b.points.size());
             if (!sea.island && customBuilding(b.id, q)) {
+                b.height = -1;
+                continue;
+            }
+            if (compact && !sea.island && (q.x < -4800 || q.x > 8200 || q.y < -6600 || q.y > 4900)) {
                 b.height = -1;
                 continue;
             }
@@ -203,7 +234,17 @@ void World::city() {
                 b.height = 6.24f;
             if (b.id == 1216406208 || b.id == 1216406205 || b.id == 211496807)
                 b.height = 14;
-            neighbours.insert(b);
+            bool needNeighbours = !compact || sea.island || length(q - vec2(1420, -840)) < 720.f;
+            if (!needNeighbours) {
+                for (vec2 spot : {vec2(1200, -720), vec2(0, 0), forumOrigin, sayaOrigin, mosqueOrigin,
+                                  towerOrigin, ruinsOrigin})
+                    if (length(q - spot) < 460.f) {
+                        needNeighbours = true;
+                        break;
+                    }
+            }
+            if (needNeighbours)
+                neighbours.insert(b);
             blocks[key(q)].push_back({&b, q, signedArea});
         }
     for (auto &[k, lots] : blocks) {
@@ -216,11 +257,19 @@ void World::city() {
         }
         flush(midpoint(k), 525, 8400);
     }
+    if (compact) {
+        for (auto &b : data.buildings)
+            b.triangles = {};
+        data.heights = {};
+    }
 
     std::map<Key, vector<std::pair<RoadLine *, int>>> ways;
     for (auto &road : data.roads)
         for (size_t i = 1; i < road.path.size(); i++) {
             vec2 mid = (road.path[i] + road.path[i - 1]) * .5f;
+            if (compact && !sea.island &&
+                (mid.x < -4800 || mid.x > 8200 || mid.y < -6600 || mid.y > 4900))
+                continue;
             ways[key(mid)].push_back({&road, int(i)});
         }
     for (auto &[k, lines] : ways) {
@@ -235,8 +284,10 @@ void World::city() {
                     // next segment belongs to a different OSM way or tile.
                     if (m != Paving && m != Road)
                         return;
+                    if (compact && (walk || m == Paving))
+                        return;
                     auto cap = [&](float x) {
-                        const int steps = 14;
+                        const int steps = compact ? 4 : 14;
                         unsigned k = vertex({x, y, z}, {0, 1, 0}, {s, s}, c, m);
                         for (int j = 0; j < steps; j++) {
                             float a = TAU * j / steps;
@@ -259,20 +310,22 @@ void World::city() {
                 if (!major)
                     return;
                 for (float s : {-1.f, 1.f})
-                    strip(s * (w * .5f - .29f), 1.09, .14, 0xf9f6db, Flat);
-                for (float x = -l / 2 + 1.6f; x < l / 2 - 1; x += 7)
-                    for (float z : {-1.61f, 1.61f}) {
-                        if (!(road->flags & 2) && z < 0)
-                            continue;
-                        if (!(road->flags & 2))
-                            z = 0;
-                        face({x - 1.36f, 1.095, z - .08f}, {x + 1.36f, 1.095, z - .08f},
-                             {x + 1.36f, 1.095, z + .08f}, {x - 1.36f, 1.095, z + .08f}, 0xefeadd);
-                    }
+                    if (!compact)
+                        strip(s * (w * .5f - .29f), 1.09, .14, 0xf9f6db, Flat);
+                for (float x = -l / 2 + 1.6f; x < l / 2 - 1; x += compact ? 14 : 7)
+                    if (!compact || l > 6.f)
+                        for (float z : {-1.61f, 1.61f}) {
+                            if (!(road->flags & 2) && z < 0)
+                                continue;
+                            if (!(road->flags & 2))
+                                z = 0;
+                            face({x - 1.36f, 1.095, z - .08f}, {x + 1.36f, 1.095, z - .08f},
+                                 {x + 1.36f, 1.095, z + .08f}, {x - 1.36f, 1.095, z + .08f}, 0xefeadd);
+                        }
                 if (road->flags & 4) {
                     vec2 a = road->path[i - 1], b = road->path[i];
                     vec2 axis = normalize(b - a);
-                    for (float x = 6; x < l; x += 17) {
+                    for (float x = 6; x < l; x += compact ? 26 : 17) {
                         vec2 q = a + axis * x;
                         bool close = length(q - vec2(1420, -840)) < 690;
                         palm({x - l / 2, 1, w * .5f + 1.6f}, rnd(7, 11), close);
@@ -280,24 +333,30 @@ void World::city() {
                         if (close && axis.x < 0 && x > 8 && x < l - 8) {
                             vec2 garden = q + perp(axis) * (w * .5f + 4);
                             if (neighbours.clear(garden - axis * 3.f, garden + axis * 3.f, 4)) {
-                                for (float d : {-4.f, 2.f, 5.f})
-                                    tree({x - l / 2 + d, 1, w * .5f + rnd(6, 9)}, rnd(4, 9), false);
+                                if (compact)
+                                    tree({x - l / 2, 1, w * .5f + rnd(6, 9)}, rnd(4, 9), false);
+                                else
+                                    for (float d : {-4.f, 2.f, 5.f})
+                                        tree({x - l / 2 + d, 1, w * .5f + rnd(6, 9)}, rnd(4, 9), false);
                             }
                         }
                     }
                 }
-                for (float x = -l / 2 + 9; x < l / 2; x += 40) {
-                    float z = -w * .5f - .47f;
-                    if (inTraffic(xz(vec3(model * vec4(x, 1, z, 1))), .2f))
-                        continue;
-                    rod({x, 1, z}, {x, 9, z}, .118, 0x818586, Metal, 5, .069);
-                    rod({x, 8.8, z}, {x, 9.4, z + 2.4f}, .061, 0x818586, Metal, 4);
-                    box({x, 9.37f, z + 2.41f}, {.35, .14, 1.02}, 0xffda93, Glow);
-                }
+                if (!compact || i % 3 == 1 || l > 50.f)
+                    for (float x = -l / 2 + 9; x < l / 2; x += compact ? 85 : 40) {
+                        float z = -w * .5f - .47f;
+                        if (inTraffic(xz(vec3(model * vec4(x, 1, z, 1))), .2f))
+                            continue;
+                        rod({x, 1, z}, {x, 9, z}, .118, 0x818586, Metal, compact ? 4 : 5, .069);
+                        rod({x, 8.8, z}, {x, 9.4, z + 2.4f}, .061, 0x818586, Metal, 4);
+                        box({x, 9.37f, z + 2.41f}, {.35, .14, 1.02}, 0xffda93, Glow);
+                    }
             });
         }
         flush(midpoint(k), 780, 5200);
     }
+    if (compact)
+        data.roads = {};
     auto &pts = data.shore;
     for (unsigned i = 1; i < pts.size(); i++) {
         vec2 a = pts[i - 1], b = pts[i];
@@ -310,19 +369,23 @@ void World::city() {
             if (path) {
                 box({0, 1.056, -4}, {l + .4f, .09, 6.1}, 0xcab7a0, Paving);
                 box({0, 1.067, -8.3}, {l + .22f, .09, 2.45}, 0x428ca7);
-                for (float x = 6; x < l; x += 12.5f) {
+                for (float x = 6; x < l; x += compact ? 22.f : 12.5f) {
                     palm({x - l / 2, 1, -11}, rnd(6, 11), a.x < 2000);
-                    for (int j = 0; j < 3; j++)
+                    for (int j = 0; j < (compact ? 1 : 3); j++)
                         tree({x - l / 2 + rnd(-4, 4), 1, -rnd(16, 48)}, rnd(4, 10), false);
                     if (x > 13 && x < l - 6 && rnd() < .32f)
                         person({x - l / 2, 1.11, rnd(-5, -3)}, rnd() < .5f ? PI / 2 : -PI / 2, 1.24);
                 }
             }
-            for (float x = .6; x < l; x += 1.73f)
-                oval({x - l / 2, .34, rnd(.42, 1.35)}, {1.38, .76, 1.14}, 0xb9ae9d, Rock, 5, .3);
+            for (float x = compact ? 1.5f : .6f; x < l; x += compact ? 4.4f : 1.73f)
+                oval({x - l / 2, .34, rnd(.42, 1.35)},
+                     compact ? vec3(2.3, .76, 1.4) : vec3(1.38, .76, 1.14), 0xb9ae9d, Rock,
+                     compact ? 4 : 5, .3);
         });
         if (idx.size() > 45000)
             flush((a + b) * .5f, 880, 3200);
     }
     flush();
+    if (compact)
+        data.shore = {};
 }

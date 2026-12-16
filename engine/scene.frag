@@ -21,7 +21,7 @@ uniform sampler2DArray signs;
 uniform sampler2D leaves;
 
 uniform mat4 lightVP;
-uniform bool mirror,island;
+uniform bool mirror,island,compact;
 
 uniform float bias;
 float shadow(vec3 p,vec3 n){
@@ -32,6 +32,11 @@ float shadow(vec3 p,vec3 n){
  tc.xy=tc.xy*.5+.5;
  tc.z-=bias*.00019;
  float v=0.;
+ if(compact){
+  const vec2 s4[4]=vec2[4](vec2(-.65,-.25),vec2(.25,-.65),vec2(.65,.25),vec2(-.25,.65));
+  for(int i=0;i<4;i++)v+=texture(depthMap,vec3(tc.xy+s4[i]*.0012,tc.z));
+  return mix(v*.25,.74,smoothstep(.89,1.,edge));
+ }
  const vec2 s[8]=vec2[8](vec2(-.58,-.14),vec2(.12,-.89),vec2(.43,.21),vec2(-.16,.55),vec2(-.61,.69),vec2(.89,-.36),vec2(.54,.8),vec2(-.8,-.62));
  for(int i=0;i<8;i++)v+=texture(depthMap,vec3(tc.xy+s[i]*.00073,tc.z));
  return mix(v*.125,.74,smoothstep(.89,1.,edge));

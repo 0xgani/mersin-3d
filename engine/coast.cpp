@@ -43,9 +43,10 @@ void boat(Mesh &m, vec2 p, float yaw, float l, int type, float speed = 0) {
                                             {w * s, y, z},
                                             {0, y + .034f, z}}};
             };
+            int slices = m.compact ? 6 : 13;
             for (float s : {-1.f, 1.f}) {
-                for (int j = 0; j < 13; j++) {
-                    auto a = hull(j / 13.f, s), b = hull((j + 1) / 13.f, s);
+                for (int j = 0; j < slices; j++) {
+                    auto a = hull(j / float(slices), s), b = hull((j + 1) / float(slices), s);
                     for (int k = 0; k < 5; k++)
                         m.face(a[k], b[k], b[k + 1], a[k + 1],
                                k == 4             ? 0xc6a681
@@ -56,13 +57,14 @@ void boat(Mesh &m, vec2 p, float yaw, float l, int type, float speed = 0) {
                         for (int i = 1; i < 5; i++)
                             m.face(a[0], a[i], a[i + 1], a[0], paint, Paint);
                 }
-                for (int i = 0; i < 5; i++) {
-                    auto a = hull(.102f + .141f * i, s), b = hull(.243f + .141f * i, s);
-                    vec3 y(0, .52, 0);
-                    m.rod(a[4], a[4] + y, .024, 0xc6c7c9, Metal, 4);
-                    m.rod(a[4] + y, b[4] + y, .02, 0xc6c7c9, Metal, 4);
-                    m.oval(a[3] - vec3(0, .23, 0), {.079, .116, .238}, 0x15242f, Glass, 6);
-                }
+                if (!m.compact)
+                    for (int i = 0; i < 5; i++) {
+                        auto a = hull(.102f + .141f * i, s), b = hull(.243f + .141f * i, s);
+                        vec3 y(0, .52, 0);
+                        m.rod(a[4], a[4] + y, .024, 0xc6c7c9, Metal, 4);
+                        m.rod(a[4] + y, b[4] + y, .02, 0xc6c7c9, Metal, 4);
+                        m.oval(a[3] - vec3(0, .23, 0), {.079, .116, .238}, 0x15242f, Glass, 6);
+                    }
             }
             if (type == 2) {
                 Color wood = 0x964a27;
@@ -142,13 +144,13 @@ void World::port() {
                 tube({x - l / 2, .79, 1.21}, .14, 1.81, 0x454344, Metal, 7);
                 tube({x - l / 2, 1.77, 1.21}, .147, .23, 0xffc560, Light, 7);
             }
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < (compact ? 2 : 4); i++)
                 person({(i - 1.5f) * l * .169f, 1.01, i % 2 ? .56f : -.51f}, i % 2 ? PI / 2 : -PI / 2,
                        rnd(.86, 1.28));
         });
         if (index < 6) {
             vec2 f = normalize(b - a);
-            for (float x = 9; x < length(b - a) - 10; x += 6.07f)
+            for (float x = 9; x < length(b - a) - 10; x += compact ? 9.5f : 6.07f)
                 for (float side : {1.f, -1.f}) {
                     if (rnd() > .79)
                         continue;
@@ -185,7 +187,7 @@ void World::castle() {
     auto &shore = data.land[0].points;
     for (unsigned i = 0; i < shore.size(); i++)
         along(shore[i], shore[(i + 1) % shore.size()], [&](float l) {
-            for (int j = 0; j < l * 5; j++) {
+            for (int j = 0; j < l * (compact ? 2 : 5); j++) {
                 float z = rnd(-3.45, 5.52);
                 oval({rnd(-l / 2, l / 2), 1.25f - abs(z) * .254f, z},
                      {rnd(.62, 2.2), rnd(.47, 1.27), rnd(.78, 2.15)}, tint(0xffeed2, rnd(.82, 1.12)), Rock,
@@ -233,10 +235,11 @@ void World::castle() {
             } else {
                 tube({0, h / 2, 0}, r * 1.08f, h, ivory, Stone, 40, r);
                 tube({0, 1.59, 0}, r * 1.24f, 3.17, 0xdbc1a2, Stone, 40, r * 1.08f);
-                for (int i = 0; i < 40; i++)
-                    at(rot(TAU * i / 40), [&] {
+                int merlons = compact ? 20 : 40;
+                for (int i = 0; i < merlons; i++)
+                    at(rot(TAU * i / merlons), [&] {
                         box({0, h, r - .51f}, {r * .17, rnd(.28, .98), 1.09}, ivory, Stone);
-                        if (i % 6 == 0)
+                        if (i % (compact ? 3 : 6) == 0)
                             box({0, h - 2.57f, r + .08f}, {.21, 1.2, .34}, 0x473629);
                     });
             }
@@ -266,7 +269,7 @@ void World::castle() {
             tube({x, 2.12, 11}, 1.27, .052, 0x46362c, Flat, 28);
         }
     });
-    for (int i = 0; i < 460; i++) {
+    for (int i = 0; i < (compact ? 140 : 460); i++) {
         float x = rnd(-38, 39), z = rnd(-21, 20);
         oval({x, 1.59, z}, {rnd(.12, 1.24), rnd(.06, .36), rnd(.12, .89)}, 0xd6c89d, Rock, 7, .39);
     }

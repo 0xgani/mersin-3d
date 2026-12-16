@@ -76,6 +76,7 @@ def run(browser, url, mobile=False):
         return int(page.inner_text("#altitude").split()[0])
 
     if mobile:
+        expect(page.locator("#quality-btn")).to_be_visible()
         snapshot("touch")
         expect(page.locator("#stick")).to_be_visible()
         lift = page.get_by_role("button", name="Climb", exact=True).bounding_box()
@@ -101,6 +102,7 @@ def run(browser, url, mobile=False):
         page.tap("#back")
         expect(page.locator("#title")).to_have_text("Mersin Sahil")
     else:
+        expect(page.locator("#quality-btn")).to_be_hidden()
         day = snapshot("sahil")
         page.click('[aria-controls="credits"]')
         expect(page.locator("#credits")).to_be_visible()
@@ -172,12 +174,49 @@ def run(browser, url, mobile=False):
         page.click("#back")
         expect(page.locator("#title")).to_have_text("Open Sea")
     assert maps == ["mersin.bin.gz", "kizkalesi.bin.gz"], maps
+    gl_aa = page.evaluate(
+        'document.querySelector("canvas").getContext("webgl2").getContextAttributes().antialias'
+    )
+    assert gl_aa is (not mobile), (mobile, gl_aa)
     assert (
         page.evaluate(
             'document.querySelector("canvas").getContext("webgl2").getError()'
         )
         == 0
     )
+    if mobile:
+        # Switch phone quality to High and verify the place and higher renderer settings apply.
+        teleport(19)
+        page.click("#quality-btn")
+        expect(page.locator("#quality")).to_be_visible()
+        expect(page.locator('#tiers [data-tier="2"]')).to_have_attribute("aria-pressed", "true")
+        snapshot("touch-quality-panel")
+        with page.expect_navigation():
+            page.click('#tiers [data-tier="1"]')
+        expect(page.locator("#hud")).to_be_visible(timeout=60000)
+        expect(page.locator("#title")).to_have_text("Seafront Apartments")
+        assert page.evaluate(
+            'document.querySelector("canvas").getContext("webgl2").getContextAttributes().antialias'
+        ) is True
+        snapshot("touch-high-apartments")
+        page.click("#quality-btn")
+        expect(page.locator('#tiers [data-tier="1"]')).to_have_attribute("aria-pressed", "true")
+        # Simulate an interrupted Full-quality boot and verify automatic fallback to Standard.
+        page.evaluate('localStorage.setItem("mersin-quality", "full"); localStorage.setItem("mersin-booting", "0");')
+        page.reload()
+        expect(page.locator("#hud")).to_be_visible(timeout=60000)
+        assert page.evaluate(
+            'document.querySelector("canvas").getContext("webgl2").getContextAttributes().antialias'
+        ) is False
+        page.click("#quality-btn")
+        expect(page.locator('#tiers [data-tier="2"]')).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#quality-note")).to_be_visible()
+        assert (
+            page.evaluate(
+                'document.querySelector("canvas").getContext("webgl2").getError()'
+            )
+            == 0
+        )
     assert not errors, errors[:3]
     print("Passed touch" if mobile else "Passed desktop", flush=True)
     page.close()

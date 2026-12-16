@@ -6,33 +6,74 @@
 namespace {
 // Let the browser decode WebP files without shipping a second decoder.
 // All GPU objects, materials, draw calls and simulation live in C++.
-EM_JS(void, imageTexture, (int id, const char *name, int layers, bool srgb), {
+EM_JS(void, imageTexture, (int id, const char *name, int layers, bool srgb, int scaleDiv), {
     const gl = GLctx, img = Module.assets[UTF8ToString(name)];
     const fmt = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
-    if (layers == 1) {
-        gl.bindTexture(gl.TEXTURE_2D, GL.textures[id]);
-        gl.texImage2D(gl.TEXTURE_2D, 0, fmt, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    } else {
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, GL.textures[id]);
-        gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, fmt, img.width, img.height / layers, layers, 0, gl.RGBA,
-                      gl.UNSIGNED_BYTE, img);
+    if (scaleDiv <= 1) {
+        if (layers == 1) {
+            gl.bindTexture(gl.TEXTURE_2D, GL.textures[id]);
+            gl.texImage2D(gl.TEXTURE_2D, 0, fmt, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        } else {
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, GL.textures[id]);
+            gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, fmt, img.width, img.height / layers, layers, 0, gl.RGBA,
+                          gl.UNSIGNED_BYTE, img);
+        }
+        return;
     }
-});
-EM_JS(void, lettering, (int layer, const char *str), {
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 96;
     const g = canvas.getContext('2d');
-    g.font = "600 79px Inter, sans-serif";
+    if (layers == 1) {
+        const w = Math.max(1, Math.round(img.width / scaleDiv));
+        const h = Math.max(1, Math.round(img.height / scaleDiv));
+        canvas.width = w;
+        canvas.height = h;
+        g.clearRect(0, 0, w, h);
+        g.drawImage(img, 0, 0, w, h);
+        gl.bindTexture(gl.TEXTURE_2D, GL.textures[id]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, fmt, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    } else {
+        const srcW = img.width, srcH = img.height / layers;
+        const w = Math.max(1, Math.round(srcW / scaleDiv));
+        const h = Math.max(1, Math.round(srcH / scaleDiv));
+        canvas.width = w;
+        canvas.height = h;
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, GL.textures[id]);
+        gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, fmt, w, h, layers, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        for (let k = 0; k < layers; k++) {
+            g.clearRect(0, 0, w, h);
+            g.drawImage(img, 0, k * srcH, srcW, srcH, 0, 0, w, h);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+        }
+    }
+    canvas.width = canvas.height = 0;
+});
+EM_JS(void, lettering, (int layer, const char *str, int w, int h), {
+    let canvas = Module._signCanvas;
+    if (!canvas)
+        canvas = Module._signCanvas = document.createElement('canvas');
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+    }
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.font = "600 " + Math.round(79 * h / 96) + "px Inter, sans-serif";
     g.textAlign = "center";
     g.fillStyle = "white";
     g.textBaseline = "middle";
     const s = UTF8ToString(str);
-    g.translate(256, 48);
-    g.scale(459 / g.measureText(s).width, 1);
-    g.fillText(s, 0, 2);
-    GLctx.texSubImage3D(GLctx.TEXTURE_2D_ARRAY, 0, 0, 0, layer, 512, 96, 1, GLctx.RGBA, GLctx.UNSIGNED_BYTE,
+    g.translate(w * .5, h * .5);
+    g.scale((459 * w / 512) / g.measureText(s).width, 1);
+    g.fillText(s, 0, 2 * h / 96);
+    GLctx.texSubImage3D(GLctx.TEXTURE_2D_ARRAY, 0, 0, 0, layer, w, h, 1, GLctx.RGBA, GLctx.UNSIGNED_BYTE,
                         canvas);
+});
+EM_JS(void, releaseSignCanvas, (), {
+    if (Module._signCanvas) {
+        Module._signCanvas.width = Module._signCanvas.height = 0;
+        Module._signCanvas = null;
+    }
 });
 
 struct Program {
@@ -85,8 +126,9 @@ struct Program {
 struct Batch {
     GLuint vao = 0, vbo = 0, ibo = 0;
     int count = 0;
+    GLenum indexType = GL_UNSIGNED_INT;
     Bounds bounds{};
-    void init(const void *ptr, size_t size, const vector<unsigned> &indices) {
+    void init(const void *ptr, size_t size, const vector<unsigned> &indices, bool shortIndex = false) {
         glGenVertexArrays(1, &vao);
         glBindVertexArray(vao);
         glGenBuffers(1, &vbo);
@@ -94,13 +136,21 @@ struct Batch {
         glBufferData(GL_ARRAY_BUFFER, size, ptr, GL_STATIC_DRAW);
         glGenBuffers(1, &ibo);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned), indices.data(),
-                     GL_STATIC_DRAW);
+        if (shortIndex) {
+            vector<uint16_t> small(indices.begin(), indices.end());
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, small.size() * sizeof(uint16_t), small.data(),
+                         GL_STATIC_DRAW);
+            indexType = GL_UNSIGNED_SHORT;
+        } else {
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned), indices.data(),
+                         GL_STATIC_DRAW);
+            indexType = GL_UNSIGNED_INT;
+        }
         count = indices.size();
     }
     void render() const {
         glBindVertexArray(vao);
-        glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
+        glDrawElements(GL_TRIANGLES, count, indexType, nullptr);
     }
     void release() {
         glDeleteBuffers(1, &vbo);
@@ -113,7 +163,9 @@ std::map<TileKey, Batch> apartmentBatches;
 vector<mat4> palette;
 GLuint textures[13], lightBuffer, mirrorBuffer, mirrorDepth;
 int mirrorW = 0, mirrorH = 0;
-constexpr int shadowSize = 2048;
+// 0 = Full (desktop), 1 = High (powerful phone), 2 = Standard (default phone)
+int qualityTier = 0;
+int shadowSize = 2048;
 void bind(int i, GLenum target = GL_TEXTURE_2D) {
     glActiveTexture(GL_TEXTURE0 + i);
     glBindTexture(target, textures[i]);
@@ -186,7 +238,8 @@ void fillBatch(Batch &b, const Mesh &mesh, Bounds bounds) {
                           v.m,
                           v.bone});
     b.bounds = bounds;
-    b.init(packed.data(), packed.size() * sizeof(Packed), mesh.idx);
+    b.init(packed.data(), packed.size() * sizeof(Packed), mesh.idx,
+           qualityTier > 0 && packed.size() <= 65535);
     for (int i = 0; i < 5; i++)
         glEnableVertexAttribArray(i);
     glVertexAttribPointer(0, 3, GL_FLOAT, false, sizeof(Packed), nullptr);
@@ -198,7 +251,7 @@ void fillBatch(Batch &b, const Mesh &mesh, Bounds bounds) {
 // Retain a guard band outside the load radius so a turn or a small movement
 // across a tile boundary doesn't keep allocating and deleting GPU buffers.
 void updateApartments(World &world, vec3 eye) {
-    constexpr float reach = 355;
+    float reach = qualityTier == 2 ? 155.f : qualityTier == 1 ? 260.f : 355.f;
     auto distance = [&](TileKey k) { return length(eye - xyz(ApartmentTile::center(k), 28)); };
     for (auto it = apartmentBatches.begin(); it != apartmentBatches.end();) {
         if (distance(it->first) > reach + 65) {
@@ -211,6 +264,7 @@ void updateApartments(World &world, vec3 eye) {
     auto lo = glm::floor((xz(eye) - reach) / ApartmentTile::size);
     auto hi = glm::floor((xz(eye) + reach) / ApartmentTile::size);
     static Mesh mesh;
+    mesh.compact = qualityTier > 0;
     for (int x = int(lo.x); x <= hi.x; x++)
         for (int z = int(lo.y); z <= hi.y; z++) {
             TileKey k{x, z};
@@ -235,9 +289,10 @@ void visible(mat4 vp, vec3 eye, bool depthOnly = false) {
     std::array<vec4, 5> planes = {t[3] + t[0], t[3] - t[0], t[3] + t[1], t[3] - t[1], t[3] + t[2]};
     for (auto &p : planes)
         p /= length(vec3(p));
+    float reachScale = qualityTier == 2 ? .7f : qualityTier == 1 ? .9f : 1.f;
     auto render = [&](const Batch &b) {
         auto [center, r, reach] = b.bounds;
-        if (length(xz(eye) - center) > reach + r)
+        if (length(xz(eye) - center) > reach * reachScale + r)
             return;
         if (depthOnly && r >= 30000)
             return;
@@ -257,24 +312,39 @@ void visible(mat4 vp, vec3 eye, bool depthOnly = false) {
         render(b);
 }
 } // namespace
-void setup() {
+void loadTexture(int i) {
+    constexpr const char *names[8] = {"day", "gold", "dusk", "Diffuse", "nor_gl", "arm", "terrain",
+                                      "jacaranda"};
+    require(i >= 0 && i < 8, "Unknown texture");
+    // Material layers match tools/pack.py. Only the normals include wave detail.
+    int layers = i == 4 ? 8 : (i == 3 || i == 5) ? 7 : 1;
+    GLenum target = layers > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
+    int scaleDiv = qualityTier == 0 ? 1 : qualityTier == 1 ? (i < 3 ? 2 : 1) : (i < 3 ? 4 : 2);
+    bool mip = !(qualityTier > 0 && i < 3);
+    bind(i, target);
+    imageTexture(textures[i], names[i], layers, i == 3 || i == 6 || i == 7, scaleDiv);
+    filter(target, mip, i <= 5);
+}
+void setup(int tier, bool deferTextures) {
+    qualityTier = clamp(tier, 0, 2);
+    shadowSize = qualityTier == 2 ? 1024 : 2048;
     scene.create(scene_vert, scene_frag);
     sky.create(screen_vert, sky_frag);
     shadow.create(scene_vert, depth_frag);
     sea.create(sea_vert, sea_frag);
     glGenTextures(13, textures);
-    int i = 0;
-    for (auto name : {"day", "gold", "dusk", "Diffuse", "nor_gl", "arm", "terrain", "jacaranda"}) {
-        // Material layers match tools/pack.py. Only the normals include wave detail.
-        int layers = i == 4 ? 8 : (i == 3 || i == 5) ? 7 : 1;
-        GLenum target = layers > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
-        bind(i, target);
-        imageTexture(textures[i], name, layers, i == 3 || i == 6 || i == 7);
-        filter(target, true, i <= 5);
-        i++;
+    if (!deferTextures)
+        for (int i = 0; i < 8; i++)
+            loadTexture(i);
+    if (qualityTier < 2) {
+        glGenFramebuffers(1, &mirrorBuffer);
+        glGenRenderbuffers(1, &mirrorDepth);
+    } else {
+        const uint8_t px[4] = {0, 0, 0, 255};
+        bind(12);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        filter(GL_TEXTURE_2D, false);
     }
-    glGenFramebuffers(1, &mirrorBuffer);
-    glGenRenderbuffers(1, &mirrorDepth);
     glGenFramebuffers(1, &lightBuffer);
     glBindFramebuffer(GL_FRAMEBUFFER, lightBuffer);
     bind(11);
@@ -293,10 +363,10 @@ void setup() {
     vector<unsigned> indices;
     // A camera-centred stretched grid has sub-metre cells nearby and
     // covers the horizon without storing a coastline-sized ocean mesh.
-    constexpr int r = 158, w = r * 2 + 1;
-    auto axis = [](float x) {
+    int r = qualityTier == 2 ? 88 : qualityTier == 1 ? 124 : 158, w = r * 2 + 1;
+    auto axis = [r](float x) {
         float t = abs(x) / r;
-        return x * .43f + glm::sign(x) * (1910 * powf(t, 3.25f) + 22100 * powf(t, 18.f));
+        return x * (158.f / r) * .43f + glm::sign(x) * (1910 * powf(t, 3.25f) + 22100 * powf(t, 18.f));
     };
     for (int j = -r; j <= r; j++)
         for (int i = -r; i <= r; i++) {
@@ -305,7 +375,8 @@ void setup() {
             if (i > -r && j > -r)
                 indices.insert(indices.end(), {k - w - 1, k - w, k, k, k - 1, k - w - 1});
         }
-    waves.init(points.data(), points.size() * sizeof(vec2), indices);
+    waves.init(points.data(), points.size() * sizeof(vec2), indices,
+               qualityTier > 0 && points.size() <= 65535);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, false, sizeof(vec2), nullptr);
     glBindVertexArray(0);
@@ -325,10 +396,12 @@ void upload(World &world) {
                  water.distance.data());
     filter(GL_TEXTURE_2D, false);
     bind(8, GL_TEXTURE_2D_ARRAY);
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 512, 96, max(1, int(world.signs.size())), 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, nullptr);
+    int signW = qualityTier == 2 ? 256 : 512, signH = qualityTier == 2 ? 48 : 96;
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, signW, signH, max(1, int(world.signs.size())), 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     for (unsigned i = 0; i < world.signs.size(); ++i)
-        lettering(i, world.signs[i].c_str());
+        lettering(i, world.signs[i].c_str(), signW, signH);
+    releaseSignCanvas();
     filter(GL_TEXTURE_2D_ARRAY, true);
     bind(9);
     int rows = (world.anim.size() + 63) / 64;
@@ -359,8 +432,12 @@ void draw(World &w, const Camera &c, int width, int height, float dt) {
         palette[i] = w.anim[i](t);
     bind(9);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, palette.size() / 64, GL_RGBA, GL_FLOAT, palette.data());
-    resizeReflection(max(1, width / 2), max(1, height / 2));
-    float radius = clamp(128 + eye.y * 3.7f, 182.f, 1700.f);
+    if (qualityTier < 2) {
+        int div = qualityTier == 1 ? 3 : 2;
+        resizeReflection(max(1, width / div), max(1, height / div));
+    }
+    float radius = qualityTier == 2 ? clamp(96 + eye.y * 2.8f, 130.f, 900.f)
+                                    : clamp(128 + eye.y * 3.7f, 182.f, 1700.f);
     vec3 center = eye + dir * (radius * .51f);
     center.y = 22;
     float step = 2 * radius / shadowSize;
@@ -407,10 +484,12 @@ void draw(World &w, const Camera &c, int width, int height, float dt) {
         scene.set("lightVP", lightVP);
         scene.set("mirror", int(mirror));
         scene.set("island", int(w.sea.island));
+        scene.set("compact", int(qualityTier == 2));
         scene.set("bias", radius * .00072f);
         visible(matrix, eye);
     };
-    pass(true);
+    if (qualityTier < 2)
+        pass(true);
     pass(false);
     apply(sea, eye, t);
     sea.set("vp", vp);
@@ -418,6 +497,7 @@ void draw(World &w, const Camera &c, int width, int height, float dt) {
     auto &o = w.sea;
     sea.set("strength", o.strength);
     sea.set("island", int(o.island));
+    sea.set("compact", int(qualityTier == 2));
     glUniform4fv(sea.loc("bands[0]"), Ocean::count, glm::value_ptr(o.bands[0]));
     glUniform4fv(sea.loc("phases[0]"), Ocean::count, glm::value_ptr(o.phase[0]));
     glUniform4f(sea.loc("shoreRect"), o.origin.x, o.origin.y, 1.f / (o.width * o.spacing),

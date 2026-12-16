@@ -25,6 +25,8 @@ void Mesh::box(vec3 p, vec3 dims, Color c, int m) {
     face(l, d, b, a, c, m);
 }
 void Mesh::rod(vec3 a, vec3 b, float r, Color c, int m, int n, float end) {
+    if (compact && n > 6)
+        n = n == 8 ? 8 : max(6, min(12, n / 2));
     if (end < 0)
         end = r;
     float h = length(b - a);
@@ -48,6 +50,8 @@ void Mesh::tube(vec3 p, float r, float h, Color c, int m, int n, float end) {
     rod(p - y, p + y, r, c, m, n, end);
 }
 void Mesh::oval(vec3 p, vec3 r, Color c, int m, int n, float noise) {
+    if (compact)
+        n = max(4, min(14, (n + 1) / 2));
     int rows = n / 2 + 1;
     for (int i = 0; i <= rows; i++) {
         float a = PI * (float(i) / rows - .5f);
@@ -204,6 +208,17 @@ void World::build() {
     traffic();
     v = {};
     idx = {};
+    if (compact) {
+        data.land = {};
+        data.roads = {};
+        data.parks = {};
+        data.piers = {};
+        data.shore = {};
+        data.outer = {};
+        data.inner = {};
+        data.heights = {};
+        data.forum = {};
+    }
 }
 void World::tick(float dt) {
     constexpr double step = 1. / 60.;

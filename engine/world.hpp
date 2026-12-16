@@ -165,6 +165,7 @@ struct Mesh {
     vector<Motion> anim{[](float) { return mat4(1); }};
     mat4 model{1};
     unsigned short bone = 0;
+    bool compact = false;
     template <class F> void at(mat4 m, F f) {
         auto old = model;
         model *= m;

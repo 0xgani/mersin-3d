@@ -7,7 +7,7 @@ in float breaking,depth,wake;
 uniform sampler2D reflection;
 uniform sampler2DArray normals;
 uniform mat4 mirrorVP;
-uniform bool island;
+uniform bool island,compact;
 uniform float strength;
 out vec4 outColor;
 void main(){
@@ -27,12 +27,15 @@ void main(){
  vec3 n=normalize(normal+vec3(slope.x,0,slope.y));
  vec3 r=reflect(-v,n);
  float fr=.022+.92*pow(1.-max(dot(n,v),0.),5.);
- vec4 q=mirrorVP*vec4(p.x,0.,p.y,1.);
- vec2 uv=q.xy/q.w*.5+.5;
- uv+=n.xz*vec2(.15,.25)*min(1.,distanceToEye*.08);
- vec2 edge=min(uv,1.-uv);
  vec3 skyReflection=grade(sky(r));
- vec3 reflected=mix(skyReflection,texture(reflection,clamp(uv,0.,1.)).rgb,smoothstep(.0,.051,min(edge.x,edge.y)));
+ vec3 reflected=skyReflection;
+ if(!compact){
+  vec4 q=mirrorVP*vec4(p.x,0.,p.y,1.);
+  vec2 uv=q.xy/q.w*.5+.5;
+  uv+=n.xz*vec2(.15,.25)*min(1.,distanceToEye*.08);
+  vec2 edge=min(uv,1.-uv);
+  reflected=mix(skyReflection,texture(reflection,clamp(uv,0.,1.)).rgb,smoothstep(.0,.051,min(edge.x,edge.y)));
+ }
  float mottle=noise(p*.147)+.51*noise(p*.37+flow);
  float shelf=exp(-depth*(island?.028:.049))*(.58+.53*mottle);
  vec3 body=mix(vec3(.002,.050,.093),vec3(.021,.248,.216),shelf);

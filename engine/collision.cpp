@@ -32,6 +32,9 @@ void World::collectBarriers(const Mesh &mesh, BarrierGrid &grid) {
             continue;
         vec2 low = glm::min(xz(a), glm::min(xz(b), xz(c)));
         vec2 high = glm::max(xz(a), glm::max(xz(b), xz(c)));
+        if (mesh.compact && !mesh.sea.island &&
+            (high.x < -4220 || low.x > 7730 || high.y < -6060 || low.y > 4530))
+            continue;
         cells(low, high, [&](auto key) { grid[key].push_back({a, b - a, c - a}); });
     }
 }

@@ -23,6 +23,7 @@
     <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14a9 9 0 1 1-11-11 9 9 0 0 0 11 11ZM18 2v6m-3-3h6"/></symbol>
     <symbol id="return" viewBox="0 0 24 24"><path d="m8 4-6 6 6 6m-6-6h13a6 6 0 0 1 6 6v3"/></symbol>
     <symbol id="castle" viewBox="0 0 24 24"><path d="M2 3v6l1 1v10h7v-4a2 2 0 1 1 4 0v4h7V10l1-1V3M5 3v3M8 3v5h8V3m3 0v3M2 6h6m8 0h6"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4"/></symbol>
   </svg>
   <canvas id="world" tabindex="0" aria-label="Mersin 3D view. Drag to look around. Use WASD to fly, E to climb and Q to descend."></canvas>
   <main id="hud" hidden>
@@ -33,6 +34,7 @@
       <div class="tools glass">
         <button aria-controls="sea" aria-expanded="false" aria-label="Sea state" title="Sea state"><svg><use href="#waves"/></svg><span>Sea state</span></button>
         <button aria-controls="guide" aria-expanded="false" aria-label="Controls" title="Controls"><svg><use href="#keys"/></svg><span>Controls</span></button>
+        <button id="quality-btn" aria-controls="quality" aria-expanded="false" aria-label="Graphics quality" title="Graphics quality" hidden><svg><use href="#sliders"/></svg><span>Graphics</span></button>
         <button id="screen" aria-label="Enter fullscreen" title="Enter fullscreen"><svg><use href="#expand"/></svg></button>
       </div>
     </header>
@@ -59,6 +61,16 @@
       <div class="row">Reset view <kbd>R</kbd></div>
       <p class="touch">Drag the left stick to fly. Use + and − to change height.</p>
       <button id="reset" class="accent"><svg><use href="#return"/></svg>Reset view</button>
+    </section>
+    <section id="quality" class="panel" hidden>
+      <h2>Graphics</h2>
+      <p class="note">Phones start in Standard quality to keep memory low. Increase it on a faster phone.</p>
+      <div id="tiers">
+        <button data-tier="2" aria-pressed="false">Standard<small>Lightest · default</small></button>
+        <button data-tier="1" aria-pressed="false">High<small>Sharper &amp; reflections</small></button>
+        <button data-tier="0" aria-pressed="false">Full<small>Desktop detail</small></button>
+      </div>
+      <p id="quality-note" class="note warn" hidden>Returned to Standard after the previous graphics setting could not open.</p>
     </section>
     <div id="location">
       <div class="district"><svg><use href="#pin"/></svg><span id="district" lang="tr"></span></div>

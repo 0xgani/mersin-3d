@@ -1,4 +1,7 @@
-import {boot, load} from './bridge.mjs';
+import {
+  boot, load, phone, qualityTier, qualityRecovered,
+  confirmBoot, fallbackQuality, setQualityTier, takeResume,
+} from './bridge.mjs';
 
 const $ = id => document.getElementById(id);
 const world = $('world');
@@ -16,8 +19,8 @@ const locations = [
   ['Seafront Apartments', 'Yenişehir']
 ];
 const island = id => id === 9 || id === 10 || id === 12;
-let engine, place = 0, mainland = 0, busy = true, heading = 0, arrival;
-let focusButton;
+let engine, place = 0, mainland = 0, dayPreset = 1, busy = true, heading = 0, arrival;
+let focusButton, stableFrames = 0;
 function close() {
   if (!focusButton) return;
   $(focusButton.getAttribute('aria-controls')).hidden = true;
@@ -61,7 +64,12 @@ function error(message) {
   $('status').textContent = message;
 }
 $('retry').onclick = () => location.reload();
-world.addEventListener('webglcontextlost', () => error('Graphics context lost. Reload to restart the explorer.'));
+world.addEventListener('webglcontextlost', () => {
+  if (fallbackQuality())
+    error('Graphics context lost at this quality level. Reload to open in Standard quality.');
+  else
+    error('Graphics context lost. Reload to restart the explorer.');
+});
 async function visit(id) {
   if (busy) return;
   close();
@@ -100,6 +108,7 @@ $('reset').onclick = () => visit(place);
 $('waterline').onclick = () => visit(island(place) ? 12 : 8);
 $('compass').onclick = () => engine._turn(-heading * Math.PI / 180, 0);
 presets.forEach((button, i) => button.onclick = () => {
+  dayPreset = i;
   engine._day(i);
   presets.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
 });
@@ -114,6 +123,18 @@ for (const button of document.querySelectorAll('[data-level]')) button.onclick =
   $('swell').oninput();
 };
 $('screen').hidden = !document.fullscreenEnabled;
+if (phone) {
+  $('quality-btn').hidden = false;
+  $('quality-note').hidden = !qualityRecovered;
+  for (const button of $('tiers').querySelectorAll('button')) {
+    const t = +button.dataset.tier;
+    button.setAttribute('aria-pressed', String(t === qualityTier));
+    button.onclick = () => {
+      if (t === qualityTier) close();
+      else setQualityTier(t, {place, day: dayPreset, swell: +$('swell').value});
+    };
+  }
+}
 $('screen').onclick = () => document.fullscreenElement ? document.exitFullscreen() :
   document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => {
@@ -218,7 +239,10 @@ function frame(now) {
         total = samples = 0;
       }
     }
-    const scale = quality * Math.min(devicePixelRatio, Math.sqrt(2304000 / (innerWidth * innerHeight)));
+    const maxPixels = qualityTier === 2 ? 550000 : qualityTier === 1 ? 1250000 : 2304000;
+    const maxDpr = qualityTier === 2 ? Math.min(devicePixelRatio, 1.35)
+      : qualityTier === 1 ? Math.min(devicePixelRatio, 2) : devicePixelRatio;
+    const scale = quality * Math.min(maxDpr, Math.sqrt(maxPixels / (innerWidth * innerHeight)));
     const w = Math.max(1, Math.round(innerWidth * scale)), h = Math.max(1, Math.round(innerHeight * scale));
     if (world.width !== w || world.height !== h) {
       world.width = w;
@@ -228,6 +252,7 @@ function frame(now) {
       vertical + key('KeyE') - key('KeyQ'), stickY + key('KeyW','ArrowUp') - key('KeyS','ArrowDown'),
       key('ShiftLeft','ShiftRight'));
     const ptr = engine._frame(dt, w, h) / 4;
+    if (stableFrames < 2 && ++stableFrames === 2) confirmBoot();
     const state = engine.HEAPF32;
     const x = state[ptr], y = state[ptr+1], z = state[ptr+2];
     if (heading !== state[ptr+3]) {
@@ -246,14 +271,31 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+const resume = phone ? takeResume() : null;
+const startPlace = resume && Number.isInteger(resume.place) && resume.place >= 0 && resume.place < locations.length
+  ? resume.place : 0;
 try {
-  engine = await boot(world);
-  updateLocation(0);
+  engine = await boot(world, {island: island(startPlace), place: startPlace});
+  updateLocation(startPlace);
+  if (resume) {
+    if (Number.isInteger(resume.day) && resume.day >= 0 && resume.day < presets.length) {
+      dayPreset = resume.day;
+      engine._day(dayPreset);
+      presets.forEach((b, i) => b.setAttribute('aria-pressed', String(i === dayPreset)));
+    }
+    if (typeof resume.swell === 'number' && resume.swell >= 25 && resume.swell <= 165) {
+      $('swell').value = resume.swell;
+      $('swell').oninput();
+    }
+  }
   busy = false;
   $('hud').hidden = false;
   frame(performance.now());
   $('loading').hidden = true;
 } catch (err) {
   console.error(err);
-  error(err instanceof Error ? err.message : 'Unable to start the renderer. This explorer requires WebGL 2 and WebAssembly.');
+  if (fallbackQuality())
+    error('Could not open at this graphics level. Reload to open in Standard quality.');
+  else
+    error(err instanceof Error ? err.message : 'Unable to start the renderer. This explorer requires WebGL 2 and WebAssembly.');
 }

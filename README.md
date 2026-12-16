@@ -17,6 +17,7 @@ The C++20 engine runs in WebAssembly and draws the city with WebGL 2. The browse
 - **Morning**, **Afternoon**, **Evening** and **Night** blend between sun positions, atmospheric colours, skies and artificial lighting.
 - **Sea state** changes wave strength. Try **High waves** and **Go to water level** near the sailing yacht or at Kızkalesi. The low camera follows the swell until you climb away.
 - Select the compass to face north. The height display reads metres above mean sea level in the model.
+- On phones, the **Graphics** button in the top-right bar switches between **Standard** (lightest default), **High** (sharper resolution, MSAA, 2048 shadows and water reflections) and **Full** (desktop detail), with automatic fallback to **Standard** if a higher level fails to open.
 
 | Action | Controls |
 | --- | --- |
@@ -79,6 +80,37 @@ SITE_URL=https://0xgani.github.io/mersin-3d/ python tests/browser.py
 - [The sea](engine/ocean.hpp) uses ten directional Gerstner components with gravity-wave dispersion at a reference depth of 32 m. [The vertex shader](engine/sea.vert) displaces a 199,712-triangle grid horizontally and vertically. Surface compression drives foam. Waves attenuate near land and in the marina. A fixed 60 Hz simulation inverts the displacement at four probes per boat and integrates damped heave, roll and pitch. Boat tracks disturb the displaced water. This is an approximation without measured local bathymetry, tides or a fluid solver for breaking surf.
 - [Traffic and pedestrians](engine/actors.cpp) use eight continuous road circuits, acceleration, braking, spacing and articulated walk cycles. Traffic is concentrated along selected roads. Local turnarounds and routes are authored, with no citywide signal or crash simulation.
 - [The city](engine/land.cpp) uses [47,814 building outlines, 5,934 road and path records and the shoreline](public/maps/README.txt). Kızkalesi includes the island and part of the adjacent mainland. The countryside between the two areas is omitted. OpenStreetMap, satellite-derived footprints, Sentinel-2 colour and regional elevation data come from different dates. Unknown heights, façade details, vegetation, street widths and some building positions are estimated. Detail varies by neighbourhood.
+
+## Size and benchmarks
+
+### Download size (`build/site`)
+
+The entire live site is **5.82 MiB** (`5.9 MiB` on disk via `du -sh`, `6.10 MB` decimal) and ships as static files with no third-party runtime assets:
+
+| Asset group | Size | Notes |
+| --- | ---: | --- |
+| WebAssembly engine (`mersin.wasm` + `mersin.mjs`) | 777 KiB | `mersin.wasm` is **735 KiB** (`753 KB`) |
+| Map bundles (`mersin.bin.gz` + `kizkalesi.bin.gz`) | 1.91 MiB | `mersin.bin.gz` is 1.82 MiB; Kızkalesi (95 KiB) loads on demand |
+| Skies and PBR textures (8 WebP files) | 2.94 MiB | Decoded by the browser before WebGL upload |
+| Web UI, subset fonts and notices | 220 KiB | HTML, CSS, JS, subset Inter, Instrument Serif and licenses |
+| **Total live site** | **5.82 MiB** | Initial mainland load is 5.71 MiB |
+
+### Runtime GPU and memory benchmarks
+
+Runtime GPU and WebAssembly memory is much larger than the **5.82 MiB** download size: the WebAssembly engine procedurally expands compact 2D map footprints into millions of 3D triangles in WebGL buffers and decodes compressed WebP skies and textures into uncompressed RGBA and depth GPU memory.
+
+Desktop browsers and tablets always run at full quality. Phones default to **Standard** quality so mobile browsers stay within tight unified-memory limits, and offer **High** and **Full** options in the phone-only **Graphics** menu.
+
+Measured on the Mersin mainland (`Mersin Sahil` default view) in GPU-accelerated Chromium (`1366×768` at DPR 1 for desktop; `390×844` at DPR 3 for phone):
+
+| Profile | Canvas | MSAA | GPU VBO/IBO | Est. GPU Textures + FBOs | Peak WASM Heap | Draws / Triangles per Frame |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| **Desktop** | `1366×768` (1.05 MP) | On | 398.8 MB | 154.7 MB | 240.6 MB | 629 / 9.94M |
+| **Phone · Standard** *(default)* | `504×1091` (0.55 MP) | Off | 103.7 MB | 26.9 MB | 96.7 MB | 147 / 0.91M |
+| **Phone · High** *(optional)* | `760×1645` (1.25 MP) | On | 106.8 MB | 99.2 MB | 96.7 MB | 362 / 2.04M |
+| **Phone · Full** *(optional)* | `1032×2233` (2.30 MP) | On | 398.8 MB | 157.2 MB | 240.6 MB | 495 / 9.21M |
+
+*GPU VBO/IBO, WASM heap, draw calls and triangle counts are measured directly in Chromium; texture + FBO totals cover RGBA/depth mipmaps, the shadow map and the reflection target (excluding the browser's main swapchain/MSAA canvas buffers). On phones, WebP images are decoded one at a time instead of in parallel to avoid a ~95 MB startup spike.*
 
 ## Landmark references
 

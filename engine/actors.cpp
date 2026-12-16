@@ -36,6 +36,40 @@ void Mesh::car(vec3 p, float yaw, Color c, std::function<float(float)> distance,
                                         {a.top * s * .87f, a.roof, a.z},
                                         {0, a.roof + .021f, a.z}}};
         };
+        if (compact) {
+            constexpr int pickSlice[6] = {0, 2, 4, 6, 8, 11};
+            for (float s : {1.f, -1.f}) {
+                for (int j = 0; j < 5; j++) {
+                    auto q = ring(shape[pickSlice[j]], s), b = ring(shape[pickSlice[j + 1]], s);
+                    for (int i = 0; i < 7; i++) {
+                        bool glass = (i == 4 && j >= 1 && j <= 3) || (i >= 5 && (j == 1 || j == 3));
+                        face(q[i], b[i], b[i + 1], q[i + 1],
+                             glass    ? 0x202832
+                             : i == 0 ? 0x191c1d
+                                      : c,
+                             glass ? CarGlass : Paint);
+                    }
+                }
+                for (int e : {0, 11}) {
+                    auto q = ring(shape[e], s);
+                    for (int i = 1; i < 7; i++)
+                        face(q[0], q[i], q[i + 1], q[0], c, Paint);
+                }
+                for (float z : {-1.381f, 1.361f}) {
+                    vec3 axle = {s * .848f, .333, z};
+                    at(tr(axle), [&] {
+                        rod({-.112, 0, 0}, {.112, 0, 0}, .331, 0x17181b, Flat, 6);
+                        rod({.102f * s, 0, 0}, {.122f * s, 0, 0}, .22, 0xadaeae, Metal, 6);
+                    });
+                }
+                for (float e : {-1.f, 1.f})
+                    at(pose({s * .574f, e > 0 ? .61f : .732f, e * 2.173f}, .32f * s * e),
+                       [&] { box({}, {.345, .12, .072}, e > 0 ? 0xffe7bc : 0xae1711, Glow); });
+            }
+            box({0, .44, 2.23}, {1.03, .29, .045}, 0x151718);
+            box({0, .297, -2.214}, {1.38, .143, .066}, 0x222327);
+            return;
+        }
         for (float s : {1.f, -1.f}) {
             for (int j = 0; j < 11; j++) {
                 auto q = ring(shape[j], s), b = ring(shape[j + 1], s);
@@ -95,6 +129,40 @@ void Mesh::car(vec3 p, float yaw, Color c, std::function<float(float)> distance,
         box({0, .297, -2.214}, {1.38, .143, .066}, 0x222327);
         box({0, .659, -2.246}, {.678, .031, .019}, 0xbfc4c2, Metal);
         box({0, .44, 2.23}, {1.03, .29, .045}, 0x151718);
+        if (compact) {
+            constexpr int pickSlice[6] = {0, 2, 4, 6, 8, 11};
+            for (float s : {1.f, -1.f}) {
+                for (int j = 0; j < 5; j++) {
+                    auto q = ring(shape[pickSlice[j]], s), b = ring(shape[pickSlice[j + 1]], s);
+                    for (int i = 0; i < 7; i++) {
+                        bool glass = (i == 4 && j >= 1 && j <= 3) || (i >= 5 && (j == 1 || j == 3));
+                        face(q[i], b[i], b[i + 1], q[i + 1],
+                             glass    ? 0x202832
+                             : i == 0 ? 0x191c1d
+                                      : c,
+                             glass ? CarGlass : Paint);
+                    }
+                }
+                for (int e : {0, 11}) {
+                    auto q = ring(shape[e], s);
+                    for (int i = 1; i < 7; i++)
+                        face(q[0], q[i], q[i + 1], q[0], c, Paint);
+                }
+                for (float z : {-1.381f, 1.361f}) {
+                    vec3 axle = {s * .848f, .333, z};
+                    at(tr(axle), [&] {
+                        rod({-.112, 0, 0}, {.112, 0, 0}, .331, 0x17181b, Flat, 6);
+                        rod({.102f * s, 0, 0}, {.122f * s, 0, 0}, .22, 0xadaeae, Metal, 6);
+                    });
+                }
+                for (float e : {-1.f, 1.f})
+                    at(pose({s * .574f, e > 0 ? .61f : .732f, e * 2.173f}, .32f * s * e),
+                       [&] { box({}, {.345, .12, .072}, e > 0 ? 0xffe7bc : 0xae1711, Glow); });
+            }
+            box({0, .44, 2.23}, {1.03, .29, .045}, 0x151718);
+            box({0, .297, -2.214}, {1.38, .143, .066}, 0x222327);
+            return;
+        }
         for (float s : {1.f, -1.f}) {
             box({0, .46, 2.27f * s}, {.50, .116, .026}, 0xecebe6);
             box({-.218, .46, 2.286f * s}, {.04, .116, .017}, 0x1a3c88);
@@ -145,6 +213,48 @@ void Mesh::person(vec3 p, float yaw, float speed, float scale) {
         },
         [&] {
             auto bob = [=](float t) { return speed > 0 ? .018f * cosf(stride(t) * 2) : 0.f; };
+            if (compact) {
+                move([=](float t) { return pose({0, bob(t), 0}, .065f * sinf(stride(t))); },
+                     [&] {
+                         oval({0, .915, 0}, {.161, .13, .127}, pants, Cloth, 6);
+                         at(size3({1, 1, .72}), [&] {
+                             rod({0, .92, 0}, {0, 1.39, .04}, hem, shirt, Cloth, 6,
+                                 slim ? .187f : .203f);
+                         });
+                         oval({0, 1.36, .03}, {slim ? .192 : .223, .095, .12}, shirt, Cloth, 6);
+                         if (pack) {
+                             Color fabric = phase < 1.2 ? 0x1c2730 : 0x835436;
+                             oval({0, 1.174, -.147}, {.165, .213, .109}, fabric, Cloth, 6);
+                         }
+                         tube({0, 1.46, .031}, .064, .14, skin, Skin, 5);
+                         oval({0, 1.614, .047}, {.101, .136, .115}, skin, Skin, 8);
+                         oval({0, 1.66, .018}, {.112, .112, .118}, hair, Flat, 8);
+                         if (slim)
+                             oval({0, 1.54, -.06}, {.112, .165, .072}, hair, Flat, 6);
+                         for (float s : {-1.f, 1.f})
+                             move(
+                                 [=](float t) {
+                                     return tr({s * (slim ? .169f : .195f), 1.365, .03}) *
+                                            rot(s * .42f * cosf(stride(t)), {1, 0, 0});
+                                 },
+                                 [&] {
+                                     vec3 hand(s * .058f, -.572, .078);
+                                     rod({}, hand, .06, shortSleeve ? skin : shirt, Cloth, 5, .034);
+                                     oval(hand, {.038, .068, .036}, skin, Skin, 4);
+                                 });
+                     });
+                for (float s : {-1.f, 1.f})
+                    move(
+                        [=](float t) {
+                            return tr({.087f * s, .904f + bob(t), 0}) *
+                                   rot(speed > 0 ? -s * .38f * cosf(stride(t)) : 0.f, {1, 0, 0});
+                        },
+                        [&] {
+                            rod({}, {0, -.84, 0}, .088, pants, Cloth, 5, .056);
+                            box({0, -.865, .045}, {.11, .08, .25}, shoe);
+                        });
+                return;
+            }
             move([=](float t) { return pose({0, bob(t), 0}, .065f * sinf(stride(t))); },
                  [&] {
                      oval({0, .915, 0}, {.161, .13, .127}, pants, Cloth);
@@ -325,10 +435,12 @@ void World::traffic() {
     // Metres on the shared OSM grid. Keep turnarounds clear of intersections.
     for (Circuit route : routes) {
         // Pave the turning lanes across gaps between mapped carriageways.
+        int arcSteps = compact ? 12 : 24;
         for (float offset : {0.f, route.lap() * .5f}) {
-            for (int i = 0; i < 24; ++i) {
+            for (int i = 0; i < arcSteps; ++i) {
                 auto side = [&](int step, float sign) {
-                    vec3 q = route.at(offset + route.straight() + PI * route.radius * (step / 24.f));
+                    vec3 q =
+                        route.at(offset + route.straight() + PI * route.radius * (step / float(arcSteps)));
                     return xyz(vec2(q) + vec2(cosf(q.z), -sinf(q.z)) * (1.95f * sign), 1.075f);
                 };
                 face(side(i, -1), side(i + 1, -1), side(i + 1, 1), side(i, 1), 0x535357, Road);
@@ -336,7 +448,7 @@ void World::traffic() {
         }
         auto flow = std::make_shared<Flow>();
         flow->road = route;
-        int count = int(route.lap() / 31);
+        int count = int(route.lap() / (compact ? 42 : 31));
         for (int i = 0; i < count; i++)
             flow->drivers.push_back({i * route.lap() / count, 3.5f, rnd(9, 14)});
         physics.push_back([flow](float, float dt) { flow->advance(dt); });

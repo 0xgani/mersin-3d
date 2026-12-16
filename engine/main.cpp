@@ -85,20 +85,25 @@ void Camera::update(float dt, const World &region) {
     eye.y = clamp(eye.y, floor, region.sea.island ? 540.f : 1070.f);
 }
 extern "C" {
-EMSCRIPTEN_KEEPALIVE void initEngine() {
+EMSCRIPTEN_KEEPALIVE void initEngine(int qualityTier, int deferTextures) {
     EmscriptenWebGLContextAttributes a;
     emscripten_webgl_init_context_attributes(&a);
     a.majorVersion = 2;
-    a.antialias = true;
+    a.antialias = qualityTier < 2;
     a.alpha = false;
     a.depth = true;
     auto ctx = emscripten_webgl_create_context("#world", &a);
     require(ctx > 0 && emscripten_webgl_make_context_current(ctx) == EMSCRIPTEN_RESULT_SUCCESS,
             "WebGL 2 unavailable");
-    setup();
+    setup(qualityTier, deferTextures != 0);
 }
-EMSCRIPTEN_KEEPALIVE void region(const unsigned char *bytes, int size, int dest) {
+EMSCRIPTEN_KEEPALIVE void uploadTexture(int slot) {
+    loadTexture(slot);
+}
+EMSCRIPTEN_KEEPALIVE void region(const unsigned char *bytes, int size, int dest, int compactGeometry) {
+    world.reset();
     auto next = std::make_unique<World>();
+    next->compact = compactGeometry != 0;
     next->data.load({bytes, size_t(size)}, next->sea);
     next->sea.strength = next->sea.target = wave;
     upload(*next);

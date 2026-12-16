@@ -168,6 +168,77 @@ void checkMap(const char *file, bool island) {
         rejected = true;
     }
     require(rejected, "Accepted truncated map");
+
+    // Verify the compact phone profile keeps valid geometry, collision and landmarks.
+    World c;
+    c.compact = true;
+    c.data.load(bytes, c.sea);
+    size_t compactTris = 0, compactBlocked = 0, compactStones = 0;
+    c.submit = [&](const Mesh &mesh, Bounds bounds) {
+        bool forum = !island && bounds.center == forumOrigin;
+        bool soli = !island && bounds.center == ruinsOrigin;
+        for (auto idx : mesh.idx)
+            if (idx >= mesh.v.size())
+                throw std::runtime_error("Missing compact vertex");
+        compactTris += mesh.idx.size() / 3;
+        for (const auto &v : mesh.v) {
+            if (!std::isfinite(dot(v.p, v.p) + dot(v.n, v.n) + dot(v.uv, v.uv)) ||
+                v.bone >= mesh.anim.size())
+                throw std::runtime_error("Invalid compact vertex");
+            if (forum && !v.bone && v.p.y > 16.5f && v.m == CarGlass)
+                throw std::runtime_error("Parked car on compact Forum roof");
+            if (soli && v.m == Limestone)
+                ++compactStones;
+            if (!island && !v.bone && v.p.y > 1.21 && v.p.y < 2.88 && inTraffic(xz(v.p), -.10f))
+                ++compactBlocked;
+        }
+    };
+    c.build();
+    size_t compactStacks = 0;
+    for (const auto &[key, tile] : c.apartments) {
+        compactStacks += tile.stacks.size();
+        if (length(ApartmentTile::center(key) - vec2(1156, -778)) < 170) {
+            Mesh detail;
+            detail.compact = true;
+            tile.build(detail);
+            c.submit(detail, {});
+        }
+    }
+    std::cout << file << " (compact)  " << compactTris << " triangles, " << c.vehicles.size() << " cars, "
+              << c.pedestrians << " people, " << compactStacks << " stacks\n";
+    require(compactTris > 10000 && !compactBlocked, "Invalid compact scene");
+    require(compactTris < (island ? triangles * 3 / 4 : triangles / 2), "Compact scene too large");
+    require(compactStacks > 0, "Missing compact apartment coverage");
+    require(c.wakes.size() == (island ? 2 : 1), "Wrong compact boat trails");
+    if (!island) {
+        require(compactStones > 0, "Compact Soli stonework missing");
+        vec3 stop = c.slide(xyz(towerOrigin, 300), vec3(0, -290, 0));
+        require(stop.y > 167 && stop.y < 179, "Flew through compact Mertim");
+        auto forumPoint = [](float x, float y, float z) {
+            return xyz(forumOrigin) + vec3(rot(PI / 4) * vec4(x, y, z, 1));
+        };
+        vec3 position = forumPoint(-34, 8, 7);
+        for (vec3 target : {forumPoint(-23, 8, -53), forumPoint(-22, 8, -80), forumPoint(-16, 8, -81),
+                            forumPoint(-16, 8, -98)}) {
+            position = c.slide(position, target - position);
+            require(length(position - target) < .02f, "Blocked compact Forum access");
+        }
+        require(c.slide(position, {0, 35, 0}).y < 22, "Open compact atrium roof");
+        auto saya = [](float x, float y, float z) { return xyz(sayaOrigin) + sayaPoint({x, y, z}); };
+        position = saya(62, 3, 30);
+        for (vec3 target : {saya(15, 3, 30), saya(15, 3, 0), saya(15, 13, 0), saya(15, 13, -11)}) {
+            position = c.slide(position, target - position);
+            require(length(position - target) < .02f, "Blocked compact Sayapark passage");
+        }
+        require(c.slide(position, {0, 20, 0}).y < 19, "Missing compact Sayapark roof");
+    }
+    c.tick(1.f / 30);
+    for (auto &fn : c.anim) {
+        auto m = fn(c.clock);
+        for (int j = 0; j < 4; j++)
+            if (!std::isfinite(dot(m[j], m[j])))
+                throw std::runtime_error("Invalid compact pose");
+    }
 }
 
 void apartments() {

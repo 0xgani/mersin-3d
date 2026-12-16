@@ -94,13 +94,22 @@ void apartment(World &w, const Footprints &neighbours, const Lot &lot, vec2 cent
     w.slab(lot, 1 + h, 1 + h, roof, Roof);
     const auto &p = lot.points;
     bool home = area > 76 && area < 1700 && h >= 6 && h <= 65;
+    bool detail = !w.compact || w.sea.island;
+    if (!detail && home) {
+        for (vec2 spot : {vec2(1200, -720), vec2(0, 0), forumOrigin, sayaOrigin, mosqueOrigin, towerOrigin,
+                          ruinsOrigin})
+            if (length(center - spot) < 420.f) {
+                detail = true;
+                break;
+            }
+    }
     Color trim = accents[seed % std::size(accents)];
     float floors = storeys(h);
     auto tile = [&](vec2 point) -> ApartmentTile & {
         auto key = glm::floor(point / ApartmentTile::size);
         return w.apartments[{int(key.x), int(key.y)}];
     };
-    if (home)
+    if (home && detail)
         tile(center).roofs.push_back({&lot, center, wall, seed});
     for (size_t i = 0; i < p.size(); i++) {
         vec2 a = p[i], b = p[(i + 1) % p.size()];
@@ -126,7 +135,7 @@ void apartment(World &w, const Footprints &neighbours, const Lot &lot, vec2 cent
                    {rooms, floors}, {room, 0});
             room += rooms;
         };
-        if (!home || lengthAB < 6.4f || lengthAB > 49 || (lengthAB < 12 && side % 5 == 0)) {
+        if (!home || !detail || lengthAB < 6.4f || lengthAB > 49 || (lengthAB < 12 && side % 5 == 0)) {
             panel(a, b, false);
             continue;
         }
@@ -170,7 +179,7 @@ void balcony(Mesh &m, const ApartmentTile::Stack &s, float width) {
     // Stone entrance threshold and an occasional planted box below the overhang.
     if (!inTraffic((s.a + s.b) * .5f, half + 1.5f)) {
         m.box({0, 1.063, .48}, {half * 1.78f, .17, 1.02}, 0xc7bba7, Stone);
-        if (stack % 3 != 0) {
+        if (!m.compact && stack % 3 != 0) {
             vec3 p(side * (half - .93f), 1.29, 1.48);
             m.box(p, {1.76, .59, .72}, s.trim, Plaster);
             for (float dx : {-.55f, 0.f, .55f})
@@ -225,13 +234,13 @@ void balcony(Mesh &m, const ApartmentTile::Stack &s, float width) {
             continue;
 
         // Split air conditioner, terracotta planter and retractable sun shade.
-        if ((flat >> 4) % 4 == 0) {
+        if (!m.compact && (flat >> 4) % 4 == 0) {
             vec3 p(-side * (half - .55f), y + rise - .69f, .21);
             m.box(p, {.85, .59, .40}, 0xe9e7dd);
             p.x += .12f;
             m.rod(p + vec3(0, 0, .20), p + vec3(0, 0, .23), .225, 0x686b66, Metal, 10);
         }
-        if ((flat >> 8) % 5 == 0) {
+        if (!m.compact && (flat >> 8) % 5 == 0) {
             vec3 p(-side * (x - .61f), top + .29f, z - .44f);
             m.tube(p, .19, .58, 0xb56847, Flat, 6, .295);
             m.oval(p + vec3(0, .73, 0), {.39, .65, .35}, 0x496425, Leaf, 6, .29);
@@ -265,7 +274,8 @@ void roofDetail(Mesh &m, const ApartmentTile::RoofPlan &r) {
     m.box(xyz(r.center, y + 1.12f), {3.6, 2.31, 3.4}, r.wall, Plaster);
     m.box(xyz(r.center, y + 2.35f), {3.98, .20, 3.78}, ivory);
     // South-facing solar hot-water collectors with horizontal header tanks.
-    for (int j = 0; j < 2 + int(r.seed % 4); j++) {
+    int collectors = m.compact ? 1 + int(r.seed % 2) : 2 + int(r.seed % 4);
+    for (int j = 0; j < collectors; j++) {
         vec2 base = r.center + vec2((j - 1) * 2.12f, 4.1f);
         if (!inside(lot, base, 1.53f))
             continue;
